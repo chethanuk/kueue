@@ -81,6 +81,7 @@ func RegisterIntegration(m *jobframework.IntegrationManager) error {
 var (
 	errJobsStillActive           = errors.New("jobs are still active")
 	errKueueRuntimePatchNotFound = errors.New("error restoring info to the trainjob")
+	errGetRuntime                = errors.New("failed to get TrainingRuntime underlying JobSet")
 )
 
 var newReconciler = jobframework.NewGenericReconcilerFactory(NewJob,
@@ -172,7 +173,7 @@ func getChildJobSet(ctx context.Context, c client.Client, t *TrainJob) (*jobseta
 	trainJob := (*kftrainer.TrainJob)(t)
 	trSpec, err := getRuntimeSpec(ctx, c, trainJob)
 	if err != nil {
-		return nil, fmt.Errorf("runtime '%s' not found", trainJob.Spec.RuntimeRef.Name)
+		return nil, fmt.Errorf("%w: %w", errGetRuntime, err)
 	}
 	info, err := runtime.RuntimeInfo(trainJob, trSpec.Template, trSpec.MLPolicy, trSpec.PodGroupPolicy, trSpec.Scheduling)
 	if err != nil {
@@ -427,10 +428,10 @@ func (t *TrainJob) Finished(ctx context.Context) (message string, success, finis
 	return message, success, false
 }
 
-func (t *TrainJob) PodsReady(ctx context.Context, c client.Client, _ ...jobframework.PodsReadyOption) bool {
+func (t *TrainJob) PodsReady(ctx context.Context, c client.Client, _ ...jobframework.PodsReadyOption) (bool, string) {
 	jobset, err := getChildJobSet(ctx, c, t)
 	if err != nil {
-		return false
+		return false, ""
 	}
 
 	var replicas int32
@@ -441,7 +442,7 @@ func (t *TrainJob) PodsReady(ctx context.Context, c client.Client, _ ...jobframe
 	for _, jobStatus := range t.Status.JobsStatus {
 		readyReplicas += ptr.Deref(jobStatus.Ready, 0) + ptr.Deref(jobStatus.Succeeded, 0)
 	}
-	return replicas == readyReplicas
+	return replicas == readyReplicas, ""
 }
 
 func (t *TrainJob) ReclaimablePods(ctx context.Context, c client.Client) ([]kueue.ReclaimablePod, error) {

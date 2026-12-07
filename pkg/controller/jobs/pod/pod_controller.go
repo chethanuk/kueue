@@ -148,15 +148,15 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	concurrency := mgr.GetControllerOptions().GroupKindConcurrency[gvk.GroupKind().String()]
 	mgr.GetLogger().WithName(controllerName).V(1).Info("Setting up Pod reconciler", "concurrency", max(1, concurrency))
-	return ctrl.NewControllerManagedBy(mgr).
+	b := ctrl.NewControllerManagedBy(mgr).
 		Named(controllerName).
 		Watches(&corev1.Pod{}, &podEventHandler{cleanedUpPodsExpectations: r.expectationsStore}).
 		Watches(&kueue.Workload{}, &workloadHandler{}).
 		WithOptions(controller.Options{
 			MaxConcurrentReconciles: concurrency,
 			LogConstructor:          roletracker.NewLogConstructor(r.RoleTracker(), controllerName),
-		}).
-		Complete(r)
+		})
+	return jobframework.WatchWorkloadPriorityClasses(b, mgr.GetClient(), gvk, podToReconcileRequests).Complete(r)
 }
 
 func NewJob() jobframework.GenericJob {
@@ -561,15 +561,15 @@ func (p *Pod) isPodReadyOrSucceeded(pod *corev1.Pod) bool {
 // of ready (or succeeded) pods. For pod groups (plain Pod groups, StatefulSet,
 // LeaderWorkerSet), the not-ready count is evaluated across all pods in the
 // group without distinguishing between PodSet roles (e.g., leader vs. worker).
-func (p *Pod) PodsReady(ctx context.Context, _ client.Client, _ ...jobframework.PodsReadyOption) bool {
+func (p *Pod) PodsReady(ctx context.Context, _ client.Client, _ ...jobframework.PodsReadyOption) (bool, string) {
 	if !p.isGroup {
-		return p.isPodReadyOrSucceeded(&p.pod)
+		return p.isPodReadyOrSucceeded(&p.pod), ""
 	}
 
 	tc, err := p.groupTotalCount()
 	if err != nil {
 		ctrl.LoggerFrom(ctx).Error(err, "Failed to get group total count for PodsReady check")
-		return false
+		return false, ""
 	}
 	allowedNotReady := p.groupMaxNotReadyCount(tc)
 
@@ -589,9 +589,9 @@ func (p *Pod) PodsReady(ctx context.Context, _ client.Client, _ ...jobframework.
 				"totalPods", tc,
 			)
 		}
-		return true
+		return true, ""
 	}
-	return false
+	return false, ""
 }
 
 // GVK returns GVK (Group Version Kind) for the job.

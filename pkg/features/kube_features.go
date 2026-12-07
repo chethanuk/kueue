@@ -1095,6 +1095,32 @@ const (
 	// controller does not build a Workload for it. Disable this gate to update
 	// existing Pods that carry such a count.
 	PodGroupValidateTotalCountAnnotation featuregate.Feature = "PodGroupValidateTotalCountAnnotation"
+
+	// owner: @unaimeds
+	// issue: https://github.com/kubernetes-sigs/kueue/issues/19041
+	//
+	// Rejects an update to the pod template of a job managed by Kueue when the
+	// update changes the quota that Kueue computes for the pods, which would
+	// make the quota of the Workload stale. Besides changes to the requests,
+	// Kueue rejects changes to a container or pod-level limit without a matching
+	// request, or turning an init container into a sidecar, when they change
+	// this quota.
+	// When disabled, the webhooks validate the pod template as before.
+	//
+	// Supported integrations:
+	// - StatefulSet
+	// - LeaderWorkerSet
+	// - DisaggregatedSet
+	ValidateEffectiveRequestsOnPodTemplateUpdate featuregate.Feature = "ValidateEffectiveRequestsOnPodTemplateUpdate"
+
+	// owner: @thc1006
+	// issue: https://github.com/kubernetes-sigs/kueue/issues/13779
+	//
+	// Makes each job controller watch WorkloadPriorityClasses and, when a class is
+	// created, reconcile the objects whose kueue.x-k8s.io/priority-class label
+	// names it. Disable this gate to leave such objects to the reconcile retry,
+	// which can take up to about 17 minutes.
+	JobsWatchWorkloadPriorityClasses featuregate.Feature = "JobsWatchWorkloadPriorityClasses"
 )
 
 func init() {
@@ -1696,6 +1722,14 @@ var defaultVersionedFeatureGates = map[featuregate.Feature]featuregate.Versioned
 
 	PodGroupValidateTotalCountAnnotation: {
 		{Version: version.MustParse("0.21"), Default: true, PreRelease: featuregate.Beta},
+	},
+
+	ValidateEffectiveRequestsOnPodTemplateUpdate: {
+		{Version: version.MustParse("0.22"), Default: true, PreRelease: featuregate.Beta},
+	},
+
+	JobsWatchWorkloadPriorityClasses: {
+		{Version: version.MustParse("0.22"), Default: true, PreRelease: featuregate.Beta},
 	},
 }
 

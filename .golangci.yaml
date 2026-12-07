@@ -33,6 +33,7 @@ linters:
       enabled-checks:
         - dupImport
         - ruleguard
+        - sprintfQuotedString
         - stringsCompare
       disabled-checks:
         - appendAssign
@@ -84,6 +85,7 @@ linters:
           msg: Please use `new` instead of `ptr.To` for consistency
     usetesting:
       os-temp-dir: true
+      os-setenv: true
       context-background: true
       context-todo: true
   exclusions:
